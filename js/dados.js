@@ -78,7 +78,7 @@ window.DADOS = {
     {
       id: 'faxinal', nick: 'Faxinal', nome: 'Nelian',
       titulo: '',
-      bio: 'Tem 50 anos, mas age como se tivesse 22.',
+      bio: 'Reprovou pra estudar com o Cauê.',
       foto: 'assets/membros/faxinal.jpg', recorte: 'assets/membros/recorte/faxinal.png', audio: null,
     },
     {
