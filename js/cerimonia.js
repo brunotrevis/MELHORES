@@ -1,8 +1,10 @@
 /* ==========================================================================
-   CERIMÔNIA DE REVELAÇÃO AO VIVO
-   Nenhum resultado aparece antes do clique em "Revelar ganhador".
-   Os votos são carregados na memória e cada categoria só é apurada
-   na hora da revelação, na frente de todo mundo.
+   CERIMÔNIA AO VIVO — tela do anfitrião (no PC, compartilhada na call)
+   Você libera a votação de cada categoria; os jurados votam do próprio
+   computador (aba Votação do site) e ninguém vê em quem cada um votou.
+   Você encerra, revela o vencedor na hora e avança. No fim, a corrida
+   dos troféus coroa o Pinguim Imperador.
+   Tudo fica salvo neste navegador: dá para fechar e continuar depois.
    ========================================================================== */
 (function () {
   const D = window.DADOS, C = window.CONFIG, B = window.Backend;
@@ -11,14 +13,91 @@
   const CATS = D.categorias, TOTAL = CATS.length, ano = D.evento.ano;
   const espera = (ms) => new Promise((r) => setTimeout(r, ms));
   const lista = (a) => a.length <= 1 ? (a[0] || '') : a.slice(0, -1).join(', ') + ' e ' + a[a.length - 1];
+  const CHAVE = 'pd26:aovivo:v1';
+  const MEMBROS = D.membros.filter((m) => !m.foraDaVotacao); // quem vota e concorre
 
-  const est = { votos: [], idx: 0, ocupado: false, tela: null, reveladas: new Set(B.LS.get('pd26:reveladas', [])), overlay: null };
-  const salvarReveladas = () => B.LS.set('pd26:reveladas', [...est.reveladas]);
+  /* ---------------- estado (salvo no navegador) ---------------- */
+  const salvo = B.LS.get(CHAVE, {});
+  const est = {
+    porMembro: salvo.porMembro || {},                 // { membroId: { membro, respostas: { catId: escolha } } }
+    presentes: (salvo.presentes || MEMBROS.map((m) => m.id)).filter((id) => MEMBROS.some((m) => m.id === id)),
+    reveladas: new Set(salvo.reveladas || []),
+    idx: salvo.idx || 0,
+    aberta: salvo.aberta || null,      // categoria com votação liberada
+    imperador: null, apurando: false, ocupado: false, tela: null, overlay: null,
+    salaStatus: 'abrindo',
+  };
+  Object.defineProperty(est, 'votos', { get: () => Object.values(est.porMembro) });
+  function salvar() {
+    B.LS.set(CHAVE, { porMembro: est.porMembro, presentes: est.presentes, reveladas: [...est.reveladas], idx: est.idx, aberta: est.aberta });
+  }
+  const votaram = (cat) => MEMBROS.filter((m) => votoDe(m.id, cat)).map((m) => m.id);
+  const votoDe = (jurado, cat) => (est.porMembro[jurado] && est.porMembro[jurado].respostas[cat.id]) || null;
+  const jurados = () => MEMBROS.filter((m) => est.presentes.includes(m.id));
+  const quantosVotaram = (cat) => votaram(cat).length;
+  const totalJurados = (cat) => new Set([...est.presentes, ...votaram(cat)]).size;
 
-  /* ---------------- apuração (só em memória) ---------------- */
-  const autorDe = (cat, id) => {
-    if (cat.tipo !== 'opcoes') return id;
-    const o = (cat.opcoes || []).find((x) => x.id === id); return o && o.autor ? o.autor : null;
+  /* ---------------- sala ao vivo ---------------- */
+  let sala = null;
+  function faseAtual() {
+    if (est.tela === 'c-categoria') {
+      const cat = CATS[est.idx];
+      if (est.reveladas.has(cat.id)) return 'revelado';
+      if (est.apurando) return 'apurando';
+      return est.aberta === cat.id ? 'votando' : 'preparando';
+    }
+    if (est.tela === 'c-imperador') return est.imperador ? 'imperador' : 'final';
+    return 'aguardando';
+  }
+  function transmitir() {
+    if (!sala) return;
+    const fase = faseAtual();
+    const msg = { fase, total: TOTAL };
+    if (est.tela === 'c-categoria') {
+      const cat = CATS[est.idx];
+      Object.assign(msg, { idx: est.idx, cat: cat.id, votaram: votaram(cat), jurados: totalJurados(cat) });
+      if (fase === 'revelado') msg.vencedores = apurarCategoria(cat).vencedores;
+    }
+    if (fase === 'imperador') { msg.imperador = est.imperador.ids; msg.trofeus = est.imperador.trofeus; }
+    sala.transmitir(msg);
+  }
+  function aoVotoRemoto(jurado, catId, escolha) {
+    const cat = CATS[est.idx];
+    if (est.tela !== 'c-categoria' || !cat || cat.id !== catId || est.aberta !== catId || est.apurando || est.reveladas.has(catId)) return { ok: false, motivo: 'fechada' };
+    if (!MEMBROS.some((m) => m.id === jurado) || !indicados(cat).some((x) => x.id === escolha)) return { ok: false, motivo: 'invalido' };
+    if (C.votoEmSiMesmo === false && autoresDe(cat, escolha).includes(jurado)) return { ok: false, motivo: 'si-mesmo' };
+    gravarVoto(jurado, cat, escolha);
+    return { ok: true };
+  }
+  function gravarVoto(jurado, cat, escolha) {
+    const reg = (est.porMembro[jurado] = est.porMembro[jurado] || { membro: jurado, respostas: {} });
+    const novo = !reg.respostas[cat.id];
+    reg.respostas[cat.id] = escolha;
+    if (!est.presentes.includes(jurado)) est.presentes = MEMBROS.map((m) => m.id).filter((x) => x === jurado || est.presentes.includes(x));
+    salvar();
+    if (novo) Som.tocar('seleciona');
+    if (est.tela === 'c-categoria') {
+      pintarJurados();
+      const b = $(`#jurados .jurado[data-id="${CSS.escape(jurado)}"]`);
+      if (b && novo) { b.classList.remove('pulou'); void b.offsetWidth; b.classList.add('pulou'); }
+    }
+    transmitir();
+  }
+  function aoMudarSala() {
+    if (est.tela === 'c-categoria') pintarJurados();
+    if (est.tela === 'c-painel') pintarPainelSala();
+  }
+  function linkVotacao() {
+    const base = location.href.split('#')[0].replace(/cerimonia\.html.*$/, '');
+    return base + '#/votar';
+  }
+
+  /* ---------------- apuração ---------------- */
+  const autoresDe = (cat, id) => {
+    if (cat.tipo !== 'opcoes') return [id];
+    const o = (cat.opcoes || []).find((x) => x.id === id);
+    if (!o || !o.autor) return [];
+    return Array.isArray(o.autor) ? o.autor : [o.autor];
   };
   function apurarCategoria(cat) {
     const cont = {}; let total = 0;
@@ -29,13 +108,13 @@
   }
   function placar(ate = TOTAL) {
     const trofeus = {}, soma = {};
-    D.membros.forEach((m) => { trofeus[m.id] = 0; soma[m.id] = 0; });
+    MEMBROS.forEach((m) => { trofeus[m.id] = 0; soma[m.id] = 0; });
     CATS.slice(0, ate).forEach((cat) => {
       const r = apurarCategoria(cat);
-      r.vencedores.forEach((id) => { const a = autorDe(cat, id); if (a in trofeus) trofeus[a]++; });
-      Object.entries(r.cont).forEach(([id, n]) => { const a = autorDe(cat, id); if (a in soma) soma[a] += n; });
+      r.vencedores.forEach((id) => autoresDe(cat, id).forEach((a) => { if (a in trofeus) trofeus[a]++; }));
+      Object.entries(r.cont).forEach(([id, n]) => autoresDe(cat, id).forEach((a) => { if (a in soma) soma[a] += n; }));
     });
-    const ordem = D.membros.map((m) => m.id).sort((a, b) => trofeus[b] - trofeus[a] || soma[b] - soma[a]);
+    const ordem = MEMBROS.map((m) => m.id).sort((a, b) => trofeus[b] - trofeus[a] || soma[b] - soma[a]);
     return { trofeus, soma, ordem };
   }
 
@@ -47,106 +126,107 @@
     const sec = document.getElementById(id); if (sec) sec.scrollTop = 0;
     $('#topo').classList.toggle('oculto', id === 'c-abertura');
     $('#botao-indice').hidden = !(id === 'c-categoria' || id === 'c-imperador');
+    if (id === 'c-painel') $('#topo-progresso').innerHTML = '';
+    transmitir();
   }
   const trocar = (id, render) => Cortina.passar(() => mostrar(id, render));
 
-  /* ======================= PORTÃO ======================= */
-  function rPortao() {
-    const sec = $('#c-portao');
-    let corpo;
-    if (B.modo === 'demo') {
-      corpo = `${adesivo('Área da comissão', '', 'h2')}
-        <p>Aqui a apuração acontece ao vivo. Nenhum resultado aparece antes do clique em revelar.</p>
-        <p class="aviso">Modo demonstração: a cerimônia usa os votos guardados neste navegador. Você pode gerar votos de teste no painel.</p>
-        <div class="porta__acoes" style="margin-top:20px"><button class="btn btn--ouro" id="entrar-demo">Entrar no painel ${ic('seta-dir')}</button></div>`;
-    } else if (B.precisaConfirmarEmail) {
-      corpo = `${adesivo('Confirme seu e-mail', '', 'h2')}<p>Digite o mesmo e-mail que recebeu o link.</p>
-        <form id="form-confirmar"><label class="campo"><span>E-mail</span><input type="email" name="email" required></label><div class="porta__acoes"><button class="btn btn--ouro">Concluir acesso</button></div></form><div id="msg"></div>`;
-    } else if (!B.usuario) {
-      corpo = `${adesivo('Área da comissão', '', 'h2')}
-        <p>Entre com o e-mail da comissão para abrir a cerimônia.</p>
-        <form id="form-email"><label class="campo"><span>E-mail da comissão</span><input type="email" name="email" autocomplete="email" required></label>
-        <div class="porta__acoes"><button class="btn btn--ouro">Receber link de acesso ${ic('mail')}</button>
-        ${C.login && C.login.google ? `<div class="ou">ou</div><button type="button" class="btn btn--linha" id="entrar-google">${ic('google')} Entrar com Google</button>` : ''}</div></form><div id="msg"></div>`;
-    } else if (!B.ehAdmin(B.usuario.email)) {
-      corpo = `${adesivo('Acesso restrito', '', 'h2')}<p>O e-mail ${esc(B.usuario.email)} não está na lista da comissão. Coloque-o em <strong>admins</strong> no arquivo js/config.js e nas regras do Firestore.</p>
-        <div class="porta__acoes"><button class="btn btn--linha" id="sair">Sair</button></div>`;
-    } else { return entrarPainel(); }
-    sec.innerHTML = `<div class="etapa__miolo"><div class="porta"><div class="porta__caixa entra">${corpo}</div></div></div>`;
-    const msg = (t, e) => { const m = $('#msg'); if (m) m.innerHTML = `<p class="aviso ${e ? 'aviso--erro' : ''}">${esc(t)}</p>`; };
-    const d = $('#entrar-demo'); if (d) d.onclick = () => { Som.garantir(); entrarPainel(); };
-    const fe = $('#form-email'); if (fe) fe.onsubmit = async (e) => { e.preventDefault(); try { await B.enviarLink(fe.email.value); msg('Link enviado. Abra o e-mail neste aparelho e toque no link.'); } catch (err) { msg(err.message, true); } };
-    const fc = $('#form-confirmar'); if (fc) fc.onsubmit = async (e) => { e.preventDefault(); try { await B.concluirLink(fc.email.value); rPortao(); } catch (err) { msg(err.message, true); } };
-    const g = $('#entrar-google'); if (g) g.onclick = async () => { try { await B.entrarGoogle(); rPortao(); } catch (err) { msg(err.message, true); } };
-    const s = $('#sair'); if (s) s.onclick = async () => { await B.sair(); rPortao(); };
-  }
-
-  /* ======================= PAINEL (sem spoiler) ======================= */
-  async function entrarPainel() {
-    await carregarVotos();
-    mostrar('c-painel', rPainel);
-  }
-  async function carregarVotos() {
-    try { est.votos = await B.todosVotos(); }
-    catch (err) { console.error(err); aviso('Não foi possível ler os votos. Confira se seu e-mail está nas regras do Firestore.'); est.votos = []; }
-  }
+  /* ======================= PAINEL ======================= */
   function rPainel() {
     const sec = $('#c-painel');
-    const votaram = new Set(est.votos.map((v) => v.membro).filter(Boolean));
-    const outros = est.votos.filter((v) => !v.membro || !membro(v.membro)).length;
-    const n = D.membros.filter((m) => votaram.has(m.id)).length;
     const nRev = est.reveladas.size;
+    const temVotos = est.votos.some((v) => Object.keys(v.respostas || {}).length);
     sec.innerHTML = `<div class="etapa__miolo">
       <div class="painel entra">
         <div class="painel__texto">
-          ${adesivo('Apuração ao vivo', 'titulo-etapa', 'h1')}
-          <p>Nenhum resultado aparece nesta tela. Cada ganhador só é calculado e mostrado quando você clicar em <strong>Revelar ganhador</strong>, com todo mundo assistindo.</p>
-          <p class="painel__contagem"><b>${n}</b> de ${D.membros.length} membros lacraram os votos${outros ? `, mais ${outros} ${outros > 1 ? 'votos de e-mails' : 'voto de e-mail'} sem membro identificado` : ''}.</p>
+          ${adesivo('Votação ao vivo', 'titulo-etapa', 'h1')}
+          <p>Você conduz daqui, com a tela compartilhada na call: libera a votação de cada categoria, encerra e revela o vencedor na hora. Cada jurado vota do próprio computador e ninguém vê em quem cada um votou.</p>
+          <div class="sala" id="sala-status"></div>
+          <div class="sala__link"><code id="link-votacao">${esc(linkVotacao())}</code><button class="btn btn--linha btn--pequeno" id="copiar">Copiar link</button></div>
+          <p class="painel__contagem"><b>${est.presentes.length}</b> ${est.presentes.length === 1 ? 'jurado' : 'jurados'} · ${TOTAL} categorias${nRev ? ` · ${nRev} já ${nRev === 1 ? 'revelada' : 'reveladas'}` : ''}</p>
           <div class="painel__acoes">
-            <button class="btn btn--ouro btn--grande" id="abrir" ${est.votos.length ? '' : 'disabled'}>${ic('trofeu')} ${nRev ? 'Continuar a cerimônia' : 'Abrir a cerimônia'}</button>
-            <button class="btn btn--linha" id="atualizar">Atualizar votos</button>
+            <button class="btn btn--ouro btn--grande" id="abrir">${ic('trofeu')} ${nRev || temVotos ? `Continuar na categoria ${primeiraNaoRevelada() + 1}` : 'Abrir a cerimônia'}</button>
           </div>
-          ${nRev ? `<p class="rotulo">${nRev} de ${TOTAL} categorias já reveladas. <button class="link" id="recomecar">Recomeçar do zero</button></p>` : ''}
-          ${B.modo === 'demo' ? `<div class="painel__demo"><p class="aviso">Modo demonstração. Gere votos fictícios para ensaiar a cerimônia.</p>
-            <button class="btn btn--linha btn--pequeno" id="gerar">Gerar votos de teste</button>
-            <button class="btn btn--linha btn--pequeno" id="limpar">Apagar votos de teste</button></div>` : ''}
-          <p class="painel__csv"><button class="link" id="csv">${ic('download', 'style="width:16px;height:16px;vertical-align:-3px"')} Exportar todos os votos (CSV)</button></p>
+          <p class="painel__dica">${ic('teclado', 'style="width:18px;height:18px;vertical-align:-4px"')} Atalhos: <kbd>Enter</kbd> libera, revela e avança; <kbd>←</kbd> <kbd>→</kbd> trocam de categoria.</p>
+          <p class="painel__csv">
+            ${nRev || temVotos ? `<button class="link" id="recomecar">${ic('reiniciar', 'style="width:16px;height:16px;vertical-align:-3px"')} Recomeçar do zero</button> · ` : ''}
+            <button class="link" id="csv">${ic('download', 'style="width:16px;height:16px;vertical-align:-3px"')} Exportar resultado (CSV)</button> ·
+            <button class="link" id="ensaio">Ensaiar com votos aleatórios</button>
+          </p>
         </div>
-        <div class="quem painel__membros">${D.membros.map((m) => cartaoMembro(m, { selecionado: votaram.has(m.id), semNome: true, tag: votaram.has(m.id) ? 'Votou' : 'Pendente', classe: votaram.has(m.id) ? '' : 'pendente' })).join('')}</div>
+        <div>
+          <h2 class="painel__sub">Jurados</h2>
+          <div class="quem painel__membros" id="presentes">${MEMBROS.map((m) => cartaoMembro(m, { selecionado: est.presentes.includes(m.id), semNome: true, tag: 'Fora da sala', classe: est.presentes.includes(m.id) ? '' : 'pendente' })).join('')}</div>
+          <p class="rotulo">Marcados contam no "X de Y votaram". Quem entra na sala aparece como <b class="na-sala-txt">Na sala</b>.</p>
+        </div>
       </div>
     </div>`;
-    $('#abrir').onclick = () => { Som.garantir(); FX.Trilha.tocar(); est.reveladas.size ? irCategoria(primeiraNaoRevelada(), true) : trocar('c-abertura', rAbertura); };
-    $('#atualizar').onclick = async () => { await carregarVotos(); rPainel(); aviso(`${est.votos.length} votos carregados.`); };
-    const rc = $('#recomecar'); if (rc) rc.onclick = () => { est.reveladas.clear(); salvarReveladas(); rPainel(); };
-    const g = $('#gerar'); if (g) g.onclick = async () => { B.demoGerarVotos(D, 9); await carregarVotos(); rPainel(); aviso('Votos de teste gerados.'); };
-    const l = $('#limpar'); if (l) l.onclick = async () => { B.demoLimpar(); await carregarVotos(); rPainel(); };
+    pintarPainelSala();
+    $('#presentes').addEventListener('click', (e) => {
+      const c = e.target.closest('.cartao'); if (!c) return;
+      const id = c.dataset.id;
+      est.presentes = est.presentes.includes(id) ? est.presentes.filter((x) => x !== id) : MEMBROS.map((m) => m.id).filter((x) => x === id || est.presentes.includes(x));
+      salvar(); Som.tocar('clique'); rPainel();
+    });
+    $('#copiar').onclick = async () => {
+      try { await navigator.clipboard.writeText(linkVotacao()); aviso('Link copiado. Mande no grupo.'); }
+      catch (e) { const r = document.createRange(); r.selectNodeContents($('#link-votacao')); const sl = getSelection(); sl.removeAllRanges(); sl.addRange(r); aviso('Selecionei o link: copie com Ctrl+C.'); }
+    };
+    $('#abrir').onclick = () => { Som.garantir(); FX.Trilha.tocar(); (nRev || temVotos) ? irCategoria(primeiraNaoRevelada(), true) : trocar('c-abertura', rAbertura); };
+    const rc = $('#recomecar');
+    if (rc) rc.onclick = () => {
+      if (!confirm('Apagar todos os votos e revelações e começar a cerimônia do zero?')) return;
+      est.porMembro = {}; est.reveladas.clear(); est.idx = 0; est.aberta = null; est.imperador = null; salvar(); rPainel();
+    };
     $('#csv').onclick = exportarCSV;
-    $$('.painel__membros .cartao').forEach((c) => { c.tabIndex = -1; c.style.cursor = 'default'; });
+    $('#ensaio').onclick = () => {
+      if (!confirm('Preencher votos aleatórios em todas as categorias para ensaiar? Depois use "Recomeçar do zero" antes da cerimônia de verdade.')) return;
+      jurados().forEach((m) => {
+        const r = (est.porMembro[m.id] = est.porMembro[m.id] || { membro: m.id, respostas: {} }).respostas;
+        CATS.forEach((cat) => { const ids = indicados(cat).map((x) => x.id); r[cat.id] = ids[(Math.random() * Math.min(ids.length, 4)) | 0]; });
+      });
+      est.reveladas.clear(); est.aberta = null; salvar(); rPainel(); aviso('Votos de ensaio preenchidos.');
+    };
+  }
+  function pintarPainelSala() {
+    const st = $('#sala-status'); if (!st) return;
+    const txt = { abrindo: 'Abrindo a sala…', aberta: 'Sala aberta. Os jurados já podem entrar pelo link.', reconectando: 'Reconectando a sala…',
+      ocupada: 'Outra tela da cerimônia está aberta com esta sala. Feche a outra aba; tentando de novo…', erro: 'Sem conexão com o servidor da sala. Confira a internet; tentando de novo…',
+      'sem-lib': 'Não foi possível carregar a sala ao vivo. Recarregue a página.' }[est.salaStatus] || '';
+    st.innerHTML = `<span class="jv__ponto ${est.salaStatus === 'aberta' ? 'ok' : ''}"></span>${esc(txt)}`;
+    const dentro = sala ? sala.naSala() : new Set();
+    $$('#presentes .cartao').forEach((c) => {
+      const t = $('.cartao__tag', c); const on = dentro.has(c.dataset.id);
+      if (t) { t.textContent = on ? 'Na sala' : 'Fora da sala'; t.classList.toggle('na-sala', on); }
+    });
   }
   const primeiraNaoRevelada = () => { const i = CATS.findIndex((c) => !est.reveladas.has(c.id)); return i < 0 ? TOTAL - 1 : i; };
 
+  /* resultado por categoria (sem mostrar em quem cada um votou) */
   function exportarCSV() {
-    if (!confirm('O arquivo mostra todos os votos. Exporte só depois da cerimônia, para não estragar a surpresa. Exportar agora?')) return;
-    const cab = ['email', 'membro', 'enviado_em', ...CATS.map((c) => c.nome)];
-    const linhas = est.votos.map((v) => [v.email, v.membro ? (membro(v.membro) || {}).nick || v.membro : '', v.enviadoEm || '', ...CATS.map((c) => nomeEscolha(c, v.respostas && v.respostas[c.id]))]);
-    const csv = [cab, ...linhas].map((l) => l.map((x) => `"${String(x == null ? '' : x).replace(/"/g, '""')}"`).join(';')).join('\n');
+    const linhas = [['categoria', 'indicado', 'votos', 'vencedor']];
+    CATS.forEach((c) => {
+      const r = apurarCategoria(c);
+      Object.entries(r.cont).sort((a, b) => b[1] - a[1]).forEach(([id, n]) => linhas.push([c.nome, nomeEscolha(c, id), n, r.vencedores.includes(id) ? 'sim' : '']));
+    });
+    const csv = linhas.map((l) => l.map((x) => `"${String(x == null ? '' : x).replace(/"/g, '""')}"`).join(';')).join('\n');
     const a = document.createElement('a');
     a.href = URL.createObjectURL(new Blob(['﻿' + csv], { type: 'text/csv;charset=utf-8' }));
-    a.download = `votos-melhores-do-ano-${ano}.csv`; a.click();
+    a.download = `resultado-melhores-do-ano-${ano}.csv`; a.click();
   }
 
-  /* ======================= ABERTURA DA CERIMÔNIA ======================= */
+  /* ======================= ABERTURA ======================= */
   function rAbertura() {
     const sec = $('#c-abertura');
     const t = D.evento.titulo;
     const letras = [...t].map((ch, i) => ch === ' ' ? '<span class="letra">&nbsp;</span>' : `<span class="letra" style="--i:${i}">${esc(ch)}</span>`).join('');
     sec.innerHTML = `<div class="abertura__flash"></div>
       <div class="abertura__miolo">
-        <div class="abertura__apresenta">A noite da revelação</div>
+        <div class="abertura__apresenta">Clã ${esc(D.evento.cla)} apresenta</div>
         <img class="abertura__logo" src="assets/img/logo.png" alt="Logo do clã ${esc(D.evento.cla)}">
         <h1 class="adesivo abertura__titulo" data-texto="${esc(t)}">${letras}</h1>
         <div class="abertura__ano" data-texto="${ano}">${ano}</div>
-        <p class="abertura__linha">${TOTAL} troféus na estante, ${est.votos.length} votos lacrados e um Pinguim Imperador. Que comece a apuração.</p>
+        <p class="abertura__linha">${TOTAL} categorias, ${est.presentes.length} jurados e um ${esc(D.premioSupremo.nome)}.</p>
         <div class="abertura__acoes"><button class="btn btn--ouro btn--grande" id="primeira">Primeira categoria ${ic('seta-dir')}</button></div>
       </div>`;
     sec.classList.remove('toca', 'pronta'); void sec.offsetWidth; sec.classList.add('toca');
@@ -158,46 +238,124 @@
 
   /* ======================= CATEGORIA ======================= */
   function irCategoria(i, comCortina = true) {
-    est.idx = Math.max(0, Math.min(TOTAL - 1, i));
+    const novo = Math.max(0, Math.min(TOTAL - 1, i));
+    if (est.aberta && CATS[novo].id !== est.aberta) est.aberta = null; // trocar de categoria fecha a votação aberta
+    est.idx = novo; salvar();
     if (comCortina) trocar('c-categoria', rCategoria); else mostrar('c-categoria', rCategoria);
+  }
+
+  function tileOpcao(cat, o) {
+    const autores = autoresDe(cat, o.id).map(membro).filter(Boolean);
+    const midia = o.audio ? window.UI.player(o.audio, o.onda, { rotulo: o.titulo })
+      : o.video ? `<span class="tile__video" data-video="${esc(o.video)}" role="button" tabindex="0" aria-label="Assistir ${esc(o.titulo)}">${ic('video-play', 'fill="currentColor" stroke="none"')}</span>` : '';
+    return `<button type="button" class="tile" data-id="${esc(o.id)}">
+      <span class="tile__titulo">${esc(o.titulo)}</span>
+      ${autores.length ? `<span class="tile__autores">${autores.map((a) => `<img src="${esc(a.recorte || a.foto)}" alt="" title="${esc(a.nick)}">`).join('')}</span>` : ''}
+      ${midia}
+    </button>`;
   }
 
   function rCategoria() {
     const cat = CATS[est.idx];
     const sec = $('#c-categoria');
-    const revelada = est.reveladas.has(cat.id);
-    const r = revelada ? apurarCategoria(cat) : null;
-    const lista = indicados(cat);
-    const cartoes = cat.tipo === 'opcoes'
-      ? lista.map((o) => cartaoOpcao(cat, o)).join('')
-      : lista.map((m) => cartaoMembro(m, { semNome: true })).join('');
+    const fase = faseAtual();
+    const ind = indicados(cat);
+    const cartoes = cat.tipo === 'opcoes' ? ind.map((o) => tileOpcao(cat, o)).join('') : ind.map((m) => cartaoMembro(m, { semNome: true })).join('');
     $('#topo-progresso').innerHTML = `<span class="progresso__conta">Categoria <b>${est.idx + 1}</b> de ${TOTAL}</span>`;
+    let acoes;
+    if (fase === 'revelado') acoes = `<button class="btn btn--linha" id="refazer">Refazer votação</button>
+      <button class="btn btn--linha" id="rever">Ver resultado de novo</button>
+      <button class="btn btn--ouro btn--grande" id="prox">${est.idx === TOTAL - 1 ? `Rumo ao ${esc(D.premioSupremo.nome)}` : 'Próxima categoria'} ${ic('seta-dir')}</button>`;
+    else if (fase === 'votando') acoes = `<button class="btn btn--linha" id="fechar-votacao">Pausar votação</button>
+      <button class="btn btn--ouro btn--grande" id="revelar">${ic('trofeu')} Encerrar e revelar</button>`;
+    else acoes = `<button class="btn btn--ouro btn--grande" id="liberar">${ic('lock')} Liberar votação</button>`;
     sec.innerHTML = `<div class="etapa__miolo">
       <div class="c-cabeca entra">
         <div class="c-cabeca__trofeu trofeu-palco trofeu-palco--flutua">${Trofeu.svg(cat, { atraso: 0.4 })}</div>
         <div>
           ${adesivo(cat.nome, 'c-cabeca__nome', 'h1')}
-          <p class="categoria__texto">${esc(cat.texto || '')}</p>
+          ${cat.texto ? `<p class="categoria__texto">${esc(cat.texto)}</p>` : ''}
         </div>
       </div>
-      <div class="c-indicados ${cat.tipo === 'opcoes' ? 'c-indicados--opcoes' : ''} ${revelada ? 'revelado' : ''}" id="indicados">${cartoes}</div>
+      <div class="c-indicados ${cat.tipo === 'opcoes' ? 'c-indicados--tiles' : ''} ${fase}" id="indicados">${cartoes}</div>
+      <div class="jurados ${fase}" id="jurados">
+        <span class="jurados__status" id="status-votos"></span>
+        <div class="jurados__lista">${MEMBROS.map((m) => `<button type="button" class="jurado" data-id="${esc(m.id)}" aria-label="${esc(m.nick)}">
+          <img src="${esc(m.recorte || m.foto)}" alt=""><span>${esc(m.nick)}</span><i aria-hidden="true">${ic('check')}</i></button>`).join('')}</div>
+      </div>
       <div class="c-acoes">
         <button class="btn btn--linha btn--icone" id="ant" aria-label="Categoria anterior" ${est.idx === 0 ? 'disabled' : ''}>${ic('seta-esq')}</button>
-        ${revelada
-          ? `<button class="btn btn--linha" id="rever">Ver resultado de novo</button><button class="btn btn--ouro btn--grande" id="prox">${est.idx === TOTAL - 1 ? 'Rumo ao Pinguim Imperador' : 'Próxima categoria'} ${ic('seta-dir')}</button>`
-          : `<button class="btn btn--ouro btn--grande" id="revelar">${ic('trofeu')} Revelar ganhador</button>`}
-        <button class="btn btn--linha btn--icone" id="pular" aria-label="Pular para a próxima categoria" ${est.idx === TOTAL - 1 ? 'disabled' : ''}>${ic('seta-dir')}</button>
+        ${acoes}
+        <button class="btn btn--linha btn--icone" id="pular" aria-label="Próxima categoria" ${est.idx === TOTAL - 1 ? 'disabled' : ''}>${ic('seta-dir')}</button>
       </div>
     </div>`;
-    $$('#indicados .cartao, #indicados .opcao').forEach((c) => { c.setAttribute('aria-pressed', 'false'); });
-    if (revelada) marcarVencedores(r.vencedores);
+    if (fase === 'revelado') marcarVencedores(apurarCategoria(cat).vencedores);
+    pintarJurados();
     $('#ant').onclick = () => irCategoria(est.idx - 1);
     $('#pular').onclick = () => irCategoria(est.idx + 1);
+    const lb = $('#liberar'); if (lb) lb.onclick = () => liberar(cat);
+    const fv = $('#fechar-votacao'); if (fv) fv.onclick = () => { est.aberta = null; salvar(); rCategoria(); transmitir(); };
     const rv = $('#revelar'); if (rv) rv.onclick = () => revelar(cat);
     const p = $('#prox'); if (p) p.onclick = proxima;
     const re = $('#rever'); if (re) re.onclick = () => mostrarVencedor(cat, apurarCategoria(cat), false);
-    // clique nos cartões não seleciona nada aqui
+    const rf = $('#refazer'); if (rf) rf.onclick = () => refazer(cat);
+    $('#jurados').addEventListener('click', (e) => {
+      const j = e.target.closest('.jurado'); if (!j || faseAtual() === 'revelado') return;
+      votoManual(cat, j.dataset.id);
+    });
     $('#indicados').addEventListener('click', (e) => { if (!e.target.closest('.player__botao, [data-video]')) e.preventDefault(); });
+  }
+
+  function liberar(cat) {
+    est.aberta = cat.id; salvar(); Som.tocar('whoosh');
+    rCategoria(); transmitir();
+    aviso('Votação liberada. Os jurados já podem votar.');
+  }
+
+  function pintarJurados() {
+    const cat = CATS[est.idx];
+    const fase = faseAtual();
+    const dentro = sala ? sala.naSala() : new Set();
+    $$('#jurados .jurado').forEach((b) => {
+      const id = b.dataset.id;
+      b.classList.toggle('votou', !!votoDe(id, cat));
+      b.classList.toggle('online', dentro.has(id));
+      b.classList.toggle('ausente', !est.presentes.includes(id) && !votoDe(id, cat));
+    });
+    const n = quantosVotaram(cat), tot = totalJurados(cat);
+    const st = $('#status-votos');
+    if (st) {
+      if (fase === 'revelado') st.innerHTML = `Votação encerrada · ${n} ${n === 1 ? 'voto' : 'votos'}`;
+      else if (fase === 'votando') st.innerHTML = n >= tot && tot ? `<b class="todos">Todos votaram</b> · pode revelar` : `<b>Votação liberada</b> · ${n} de ${tot} votaram`;
+      else st.innerHTML = `Votação fechada · ${dentro.size} ${dentro.size === 1 ? 'jurado' : 'jurados'} na sala`;
+    }
+    const rv = $('#revelar'); if (rv) { rv.disabled = !n; rv.classList.toggle('pronto', n >= tot && tot > 0); }
+  }
+
+  /* voto de reserva, para quem não conseguiu entrar pelo computador */
+  function votoManual(cat, jurado) {
+    const m = membro(jurado); if (!m) return;
+    const ind = indicados(cat);
+    const dlg = document.createElement('div'); dlg.className = 'indice'; dlg.setAttribute('role', 'dialog'); dlg.setAttribute('aria-label', 'Voto manual');
+    dlg.innerHTML = `<div class="indice__caixa" style="max-width:760px">
+      <div class="indice__cabeca">${adesivo(`Voto de ${m.nick}`, '', 'h2')}<button class="btn btn--linha btn--icone" data-fechar aria-label="Fechar">${ic('x')}</button></div>
+      <p class="aviso" style="margin:0 0 14px">Use só para quem não conseguiu votar pelo computador. A tela está compartilhada: para manter o voto anônimo, pare de compartilhar antes de escolher.</p>
+      <div class="manual">${ind.map((x) => `<button class="btn btn--linha" data-escolha="${esc(x.id)}">${esc(x.nick || x.titulo)}</button>`).join('')}</div>
+      ${votoDe(jurado, cat) ? '<p class="rotulo" style="margin-top:12px">Este jurado já votou. Escolher de novo troca o voto dele.</p>' : ''}
+    </div>`;
+    const fechar = () => dlg.remove();
+    dlg.addEventListener('click', (e) => {
+      if (e.target === dlg || e.target.closest('[data-fechar]')) return fechar();
+      const b = e.target.closest('[data-escolha]');
+      if (b) { gravarVoto(jurado, cat, b.dataset.escolha); fechar(); aviso(`Voto de ${m.nick} registrado.`); }
+    });
+    document.body.appendChild(dlg); $('[data-fechar]', dlg).focus();
+  }
+
+  function refazer(cat) {
+    if (!confirm(`Apagar os votos de "${cat.nome}" e votar de novo?`)) return;
+    Object.values(est.porMembro).forEach((r) => { delete r.respostas[cat.id]; });
+    est.reveladas.delete(cat.id); est.aberta = null; salvar(); rCategoria(); transmitir();
   }
 
   function marcarVencedores(ids) {
@@ -215,16 +373,14 @@
 
   /* -------- sequência de revelação -------- */
   async function revelar(cat) {
-    if (est.ocupado) return; est.ocupado = true;
+    if (est.ocupado || est.reveladas.has(cat.id)) return;
     const r = apurarCategoria(cat);
+    if (!r.total) { aviso('Ninguém votou ainda nesta categoria.'); return; }
+    est.ocupado = true; est.apurando = true; transmitir();
     const box = $('#indicados');
     const cards = $$('#indicados > *');
-    $('.c-acoes').classList.add('some');
+    $('.c-acoes').classList.add('some'); $('#jurados').classList.add('some');
     document.body.classList.add('escuro');
-    if (!r.vencedores.length) {
-      await espera(400); carimbo('Sem votos', box);
-      est.reveladas.add(cat.id); salvarReveladas(); est.ocupado = false; document.body.classList.remove('escuro'); rCategoria(); return;
-    }
     const alvo = Math.max(0, cards.findIndex((c) => c.dataset.id === r.vencedores[0]));
     const parar = Som.rufar(3.6);
     box.classList.add('girando');
@@ -232,7 +388,8 @@
     for (let k = 0; k < saltos; k++) {
       let prox;
       if (k === saltos - 1) prox = alvo;
-      else { do { prox = (Math.random() * cards.length) | 0; } while (prox === atual || (k === saltos - 2 && prox === alvo)); }
+      else if (cards.length === 1) prox = 0;
+      else { do { prox = (Math.random() * cards.length) | 0; } while (prox === atual || (k === saltos - 2 && prox === alvo && cards.length > 2)); }
       atual = prox;
       cards.forEach((c, j) => c.classList.toggle('foco', j === atual));
       if (k > saltos * 0.55) Som.tocar('clique');
@@ -246,9 +403,10 @@
     flash();
     if (r.vencedores.length > 1) { await espera(500); carimbo('Empate!', box); await espera(700); }
     await espera(650);
-    est.reveladas.add(cat.id); salvarReveladas();
+    est.reveladas.add(cat.id); est.aberta = null; est.apurando = false; salvar();
     document.body.classList.remove('escuro');
     est.ocupado = false;
+    rCategoria(); transmitir();
     mostrarVencedor(cat, r, true);
   }
 
@@ -271,13 +429,13 @@
     const titulo = empate ? 'Empate' : nomes[0];
     let sub = '';
     if (empate) sub = `${lista(nomes)} dividem o troféu.`;
-    else if (ehOpcao) { const a = autorDe(cat, vencedores[0]); sub = a && membro(a) ? `Troféu para ${membro(a).nick}` : ''; }
+    else if (ehOpcao) { const as = autoresDe(cat, vencedores[0]).map(membro).filter(Boolean).map((m) => m.nick); sub = as.length ? `Troféu para ${lista(as)}` : ''; }
     else { const m = membro(vencedores[0]); sub = m ? m.nome : ''; }
     const ranking = Object.entries(r.cont).sort((a, b) => b[1] - a[1]).slice(0, 5);
     const barras = C.mostrarContagemNaRevelacao !== false ? `<div class="votos-barras">${ranking.map(([id, n]) => {
-      const a = autorDe(cat, id), m = a ? membro(a) : null;
+      const m = !ehOpcao ? membro(id) : null;
       return `<div class="votos-barras__linha ${vencedores.includes(id) ? 'ganhou' : ''}">
-        <span class="votos-barras__nome">${m && !ehOpcao ? `<img src="${esc(m.recorte || m.foto)}" alt="">` : ''}${esc(nomeEscolha(cat, id))}</span>
+        <span class="votos-barras__nome">${m ? `<img src="${esc(m.recorte || m.foto)}" alt="">` : ''}${esc(nomeEscolha(cat, id))}</span>
         <span class="votos-barras__trilha"><i style="--p:${(n / r.max) * 100}%"></i></span>
         <span class="votos-barras__n">${n} ${n > 1 ? 'votos' : 'voto'}</span></div>`;
     }).join('')}</div>` : '';
@@ -296,12 +454,12 @@
         ${barras}
         <div class="revelacao__acoes">
           <button class="btn btn--linha" data-fechar>Fechar</button>
-          <button class="btn btn--ouro btn--grande" data-prox>${ultimo ? 'Rumo ao Pinguim Imperador' : 'Próxima categoria'} ${ic('seta-dir')}</button>
+          <button class="btn btn--ouro btn--grande" data-prox>${ultimo ? `Rumo ao ${esc(D.premioSupremo.nome)}` : 'Próxima categoria'} ${ic('seta-dir')}</button>
         </div>
       </div>`;
     document.body.appendChild(el); est.overlay = el;
     el.addEventListener('click', (e) => {
-      if (e.target.closest('[data-fechar]')) { fecharOverlay(); rCategoria(); }
+      if (e.target.closest('[data-fechar]')) { fecharOverlay(); }
       else if (e.target.closest('[data-prox]')) { fecharOverlay(); proxima(); }
       else if (!e.target.closest('.player__botao, [data-video]') && e.target.closest('.cartao, .opcao')) e.preventDefault();
     });
@@ -319,6 +477,7 @@
 
   /* ======================= PINGUIM IMPERADOR ======================= */
   function rImperador() {
+    est.imperador = null;
     const sec = $('#c-imperador');
     const faltam = CATS.filter((c) => !est.reveladas.has(c.id)).length;
     $('#topo-progresso').innerHTML = `<span class="progresso__conta">Prêmio final</span>`;
@@ -328,8 +487,8 @@
         <div class="imperio__lado">
           ${adesivo(D.premioSupremo.nome + ' ' + ano, 'titulo-etapa', 'h1')}
           <p class="categoria__texto">${esc(D.premioSupremo.descricao)} Em caso de empate em troféus, leva quem somou mais votos em todas as categorias.</p>
-          ${faltam ? `<p class="aviso aviso--erro">Ainda faltam ${faltam} ${faltam > 1 ? 'categorias' : 'categoria'} sem revelar. A contagem considera todas.</p>` : ''}
-          <div class="corrida" id="corrida">${D.membros.map((m, i) => `<div class="corrida__linha" data-id="${esc(m.id)}" style="--pos:${i}">
+          ${faltam ? `<p class="aviso aviso--erro">Ainda faltam ${faltam} ${faltam > 1 ? 'categorias' : 'categoria'} sem revelar.</p>` : ''}
+          <div class="corrida" id="corrida">${MEMBROS.map((m, i) => `<div class="corrida__linha" data-id="${esc(m.id)}" style="--pos:${i}">
             <img src="${esc(m.recorte || m.foto)}" alt=""><span class="corrida__nick">${esc(m.nick)}</span>
             <span class="corrida__trilha"><i style="--p:0%"></i></span><b class="corrida__n">0</b></div>`).join('')}</div>
           <div class="c-acoes c-acoes--esq">
@@ -347,11 +506,13 @@
     if (est.ocupado) return; est.ocupado = true;
     $('.imperio .c-acoes').classList.add('some');
     document.body.classList.add('escuro');
-    const parar = Som.rufar(CATS.length * 0.22 + 1.2);
+    const revel = CATS.map((c, i) => [c, i]).filter(([c]) => est.reveladas.has(c.id));
+    const passo = Math.max(90, Math.min(220, 7000 / Math.max(1, revel.length)));
+    const parar = Som.rufar(revel.length * passo / 1000 + 1.2);
     const linhas = {}; $$('#corrida .corrida__linha').forEach((l) => { linhas[l.dataset.id] = l; });
-    let final;
-    for (let k = 1; k <= TOTAL; k++) {
-      const p = placar(k); final = p;
+    let final = placar(0);
+    for (const [, i] of revel) {
+      const p = placar(i + 1); final = p;
       const max = Math.max(1, ...Object.values(p.trofeus));
       p.ordem.forEach((id, pos) => {
         const l = linhas[id]; if (!l) return;
@@ -359,7 +520,7 @@
         $('i', l).style.setProperty('--p', (p.trofeus[id] / max) * 100 + '%');
         const n = $('.corrida__n', l); if (n.textContent !== String(p.trofeus[id])) { n.textContent = p.trofeus[id]; n.classList.remove('pula'); void n.offsetWidth; n.classList.add('pula'); }
       });
-      await espera(220);
+      await espera(passo);
     }
     parar();
     await espera(500);
@@ -370,6 +531,8 @@
     await espera(900);
     document.body.classList.remove('escuro');
     est.ocupado = false;
+    est.imperador = { ids: empatados, trofeus: final.trofeus[empatados[0]] };
+    transmitir();
     mostrarImperador(empatados, final);
   }
 
@@ -386,7 +549,7 @@
           <div class="revelacao__trofeu trofeu-palco">${Trofeu.supremo(D.premioSupremo.nome)}</div>
         </div>
         <h2 class="revelacao__nome">${adesivo(lista(ms.map((m) => m.nick)), 'adesivo--ouro')}</h2>
-        <p class="revelacao__sub">${ms.length > 1 ? 'Empate imperial. ' : ''}${p.trofeus[ids[0]]} ${p.trofeus[ids[0]] === 1 ? 'troféu' : 'troféus'} na noite. Salve o novo ${esc(D.premioSupremo.nome)}.</p>
+        <p class="revelacao__sub">${ms.length > 1 ? 'Empate imperial. ' : ''}${p.trofeus[ids[0]]} ${p.trofeus[ids[0]] === 1 ? 'troféu' : 'troféus'} na noite.</p>
         <div class="revelacao__acoes"><button class="btn btn--linha" data-fechar>Fechar</button><button class="btn btn--ouro" data-painel>Voltar ao painel</button></div>
       </div>`;
     document.body.appendChild(el); est.overlay = el;
@@ -413,8 +576,9 @@
       <div class="indice__cabeca">${adesivo(`${est.reveladas.size} de ${TOTAL} reveladas`, '', 'h2')}<button class="btn btn--linha btn--icone" data-fechar aria-label="Fechar">${ic('x')}</button></div>
       <div class="revisao">${CATS.map((c, i) => {
         const rev = est.reveladas.has(c.id); const r = rev ? apurarCategoria(c) : null;
+        const parcial = !rev && quantosVotaram(c) ? ` · ${quantosVotaram(c)} votos` : '';
         return `<button class="revisao__item" data-cat="${i}"><span class="revisao__emblema">${Trofeu.emblema(c)}</span>
-          <span class="revisao__texto"><small>${esc(c.nome)}</small><b class="${rev ? '' : 'falta'}">${rev ? esc(lista(r.vencedores.map((id) => nomeEscolha(c, id))) || 'Sem votos') : 'A revelar'}</b></span></button>`;
+          <span class="revisao__texto"><small>${esc(c.nome)}</small><b class="${rev ? '' : 'falta'}">${rev ? esc(lista(r.vencedores.map((id) => nomeEscolha(c, id))) || 'Sem votos') : 'A revelar' + parcial}</b></span></button>`;
       }).join('')}</div>
       <div class="etapa__rodape"><button class="btn btn--linha" data-painel>Painel</button><button class="btn btn--ouro" data-imp>${ic('coroa')} ${esc(D.premioSupremo.nome)}</button></div>
     </div>`;
@@ -430,15 +594,25 @@
 
   /* ======================= ATALHOS DE TECLADO ======================= */
   document.addEventListener('keydown', (e) => {
-    if (e.target.matches('input, textarea') || est.ocupado) return;
-    if (e.key === 'Escape' && est.overlay) { fecharOverlay(); if (est.tela === 'c-categoria') rCategoria(); return; }
-    if (est.tela !== 'c-categoria' || est.overlay || $('.indice')) return;
+    if (e.target.matches('input, textarea') || est.ocupado || e.ctrlKey || e.metaKey || e.altKey) return;
+    if (e.key === 'Escape' && est.overlay) { fecharOverlay(); return; }
+    if (est.overlay) {
+      if (e.key === 'Enter' && !e.target.closest('button')) { e.preventDefault(); fecharOverlay(); proxima(); }
+      return;
+    }
+    if (est.tela !== 'c-categoria' || $('.indice')) return;
+    const cat = CATS[est.idx], fase = faseAtual();
+    if (e.key === 'Enter' && !e.target.closest('button')) {
+      e.preventDefault();
+      if (fase === 'revelado') proxima(); else if (fase === 'votando') { if (quantosVotaram(cat)) revelar(cat); } else liberar(cat);
+      return;
+    }
     if (e.key === 'ArrowRight') irCategoria(est.idx + 1);
     if (e.key === 'ArrowLeft') irCategoria(est.idx - 1);
   });
 
   /* ======================= INÍCIO ======================= */
-  async function iniciar() {
+  function iniciar() {
     Trofeu.instalar();
     window.UI.gradeCubos($('#grade'));
     window.UI.revelarCubos(true);
@@ -447,9 +621,16 @@
     const pinta = () => { bs.innerHTML = ic(Som.ligado ? 'volume' : 'mudo'); bs.setAttribute('aria-label', Som.ligado ? 'Desligar som' : 'Ligar som'); };
     pinta(); bs.onclick = () => { Som.alternar(); pinta(); };
     $('#botao-indice').innerHTML = ic('grade'); $('#botao-indice').onclick = abrirIndice;
-    try { await B.iniciar(); } catch (err) { console.error(err); aviso('Não foi possível conectar ao Firebase.'); }
-    B.aoMudarUsuario(() => { if (est.tela === 'c-portao') rPortao(); });
-    mostrar('c-portao', rPortao);
+    est.aberta = null; // ao recarregar, a votação fica fechada até você liberar de novo
+    if (window.AoVivo && window.AoVivo.disponivel()) {
+      sala = window.AoVivo.anfitriao({
+        aoStatus: (st) => { est.salaStatus = st; if (est.tela === 'c-painel') pintarPainelSala(); if (st === 'aberta') transmitir(); },
+        aoVoto: aoVotoRemoto,
+        aoMudarSala,
+      });
+      sala.abrir();
+    } else est.salaStatus = 'sem-lib';
+    mostrar('c-painel', rPainel);
   }
   iniciar();
 })();

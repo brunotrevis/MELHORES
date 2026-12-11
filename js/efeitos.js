@@ -90,7 +90,7 @@
     src: null, base: 0.35, el: null, g: null, abaixada: false, tocando: false,
     configurar(src, vol) { this.src = src || null; if (vol != null) this.base = vol; },
     tocar() {
-      if (!this.src || !Som.ligado) return;
+      if (!this.src || !Som.ligado || document.body.dataset.etapa === 'aovivo') return;
       const ctx = Som.garantir();
       if (!this.el) {
         this.el = new Audio(this.src); this.el.loop = true; this.el.preload = 'auto';

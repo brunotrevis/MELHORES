@@ -1,48 +1,33 @@
 /* ==========================================================================
    CONFIGURAÇÃO
-   Enquanto "firebase" for null, o site roda em MODO DEMONSTRAÇÃO:
-   os votos ficam guardados só no navegador de quem está testando.
-   Para valer de verdade, siga o passo a passo do README.md e cole aqui
-   o objeto de configuração do seu app web do Firebase.
+   A votação acontece ao vivo, no PC, pela página cerimonia.html
+   (com a tela compartilhada na call). O site público (index.html) mostra
+   só a prévia: abertura, clã, membros, troféus e a lista de categorias.
    ========================================================================== */
 
 window.CONFIG = {
-  firebase: null,
-  /* Exemplo (troque pelos dados do seu projeto):
-  firebase: {
-    apiKey: 'AIza...',
-    authDomain: 'pinguim-doidim.firebaseapp.com',
-    projectId: 'pinguim-doidim',
-    appId: '1:000000000000:web:0000000000000000',
-  },
-  */
+  // Quem conduz a cerimônia (id do membro): aparece nas mensagens da votação
+  anfitriao: 'cabalistico',
 
-  // VOTAÇÃO ABERTA?
-  // false = modo "vem aí": o site mostra abertura, clã, membros e troféus,
-  //         e no lugar da votação aparece a tela "a votação abre em breve".
-  // true  = votação liberada (precisa do Firebase configurado para valer).
-  votacaoAberta: false,
+  // Nome da sala ao vivo. Só mude se quiser outra sala (ex.: para um ensaio).
+  sala: 'pinguim-doidim-melhores-2026',
 
-  // Quando a votação abre (mostra contagem regressiva no modo "vem aí").
-  // Formato 'AAAA-MM-DDTHH:MM:00-03:00' ou null para "em breve".
+  // Data da cerimônia: mostra uma contagem regressiva no site público.
+  // Formato 'AAAA-MM-DDTHH:MM:00-03:00' (ex.: '2026-12-27T21:00:00-03:00') ou null para "em breve".
   aberturaVotacao: null,
-
-  // E-mails que podem abrir a cerimônia de revelação (cerimonia.html)
-  admins: ['SEU-EMAIL@gmail.com'],
-
-  // Formas de entrar para votar
-  login: { google: true, linkPorEmail: true },
-
-  // Se tiver algo aqui, só esses e-mails conseguem votar. Vazio = qualquer e-mail.
-  emailsPermitidos: [],
 
   // Pode votar em si mesmo?
   votoEmSiMesmo: true,
 
-  // Datas exibidas no site (formato 'AAAA-MM-DDTHH:MM:00-03:00') ou null = "a definir"
-  encerramento: null,
-  cerimonia: null,
-
-  // Na revelação, mostrar quantos votos cada indicado recebeu depois do ganhador
+  // Na revelação, mostrar quantos votos cada indicado recebeu depois do vencedor
   mostrarContagemNaRevelacao: true,
+
+  // Mantém o site público sem votação (a votação é só ao vivo, no PC). Não mude.
+  votacaoAberta: false,
+
+  // Não usados no modo ao vivo
+  firebase: null,
+  admins: [],
+  login: { google: false, linkPorEmail: false },
+  emailsPermitidos: [],
 };

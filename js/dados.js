@@ -34,6 +34,8 @@ window.DADOS = {
   /* recorte: foto sem fundo (PNG) usada nos cartões; se não tiver,      */
   /*          o site usa a foto normal.                                  */
   /* escalaGrupo: ajusta o tamanho na foto montada do clã (opcional)     */
+  /* foraDaVotacao: true → aparece no site em preto e branco, mas não  */
+  /*          vota e não concorre em nenhuma categoria                  */
   /* ------------------------------------------------------------------ */
   membros: [
     {
@@ -59,6 +61,7 @@ window.DADOS = {
       titulo: '',
       bio: 'Saiu do clã para evoluir.',
       foto: 'assets/membros/joilson.jpg', recorte: 'assets/membros/recorte/joilson.png', audio: null, escalaGrupo: 0.8,
+      foraDaVotacao: true,
     },
     {
       id: 'lucas-pc', nick: 'Lucas PC', nome: 'Lucas',
@@ -102,7 +105,8 @@ window.DADOS = {
   /* CATEGORIAS                                                          */
   /* tipo 'membros' → vota em um membro do clã                           */
   /* tipo 'opcoes'  → vota em uma opção (frase, áudio, vídeo, lance...)  */
-  /*   cada opção: { id, titulo, autor (id do membro ou null),           */
+  /*   cada opção: { id, titulo, autor (id do membro, lista de ids      */
+  /*                 para duplas, ou null),                             */
   /*                 audio, video, imagem, provisorio }                  */
   /* indicados: lista de ids para limitar os membros (opcional)          */
   /* icone: nome do emblema no troféu (veja js/icones.js)                */
@@ -235,6 +239,159 @@ window.DADOS = {
     {
       id: 'evoluiu-no-cla', nome: 'Evoluiu sem Sair do Clã', icone: 'evoluiu-no-cla', tipo: 'membros',
       texto: 'Mudou de vida, subiu de nível e continuou aqui. Lealdade reconhecida.',
+    },
+    /* ---- categorias trazidas do formulário de 2025 (opções a atualizar) ---- */
+    {
+      id: 'casal', nome: 'Casal do Ano', icone: 'casal', tipo: 'opcoes',
+      texto: '',
+      opcoes: [
+        { id: 'casal-1', titulo: 'Opção 1', autor: null, provisorio: true },
+        { id: 'casal-2', titulo: 'Opção 2', autor: null, provisorio: true },
+        { id: 'casal-3', titulo: 'Opção 3', autor: null, provisorio: true },
+      ],
+    },
+    {
+      id: 'corno', nome: 'Corno do Ano', icone: 'corno', tipo: 'membros',
+      texto: '',
+    },
+    {
+      id: 'apelido', nome: 'Apelido do Ano', icone: 'apelido', tipo: 'opcoes',
+      texto: '',
+      opcoes: [
+        { id: 'apelido-1', titulo: 'Opção 1', autor: null, provisorio: true },
+        { id: 'apelido-2', titulo: 'Opção 2', autor: null, provisorio: true },
+        { id: 'apelido-3', titulo: 'Opção 3', autor: null, provisorio: true },
+      ],
+    },
+    {
+      id: 'romantico', nome: 'Romântico do Ano', icone: 'romantico', tipo: 'opcoes',
+      texto: '',
+      opcoes: [
+        { id: 'romantico-1', titulo: 'Opção 1', autor: null, provisorio: true },
+        { id: 'romantico-2', titulo: 'Opção 2', autor: null, provisorio: true },
+        { id: 'romantico-3', titulo: 'Opção 3', autor: null, provisorio: true },
+      ],
+    },
+    {
+      id: 'talarico', nome: 'Talarico do Ano', icone: 'talarico', tipo: 'membros',
+      texto: '',
+    },
+    {
+      id: 'fiasco', nome: 'Fiasco do Ano', icone: 'fiasco', tipo: 'opcoes',
+      texto: '',
+      opcoes: [
+        { id: 'fiasco-1', titulo: 'Opção 1', autor: null, provisorio: true },
+        { id: 'fiasco-2', titulo: 'Opção 2', autor: null, provisorio: true },
+        { id: 'fiasco-3', titulo: 'Opção 3', autor: null, provisorio: true },
+      ],
+    },
+    {
+      id: 'bar', nome: 'Bar do Ano', icone: 'bar', tipo: 'opcoes',
+      texto: '',
+      opcoes: [
+        { id: 'bar-1', titulo: 'Opção 1', autor: null, provisorio: true },
+        { id: 'bar-2', titulo: 'Opção 2', autor: null, provisorio: true },
+        { id: 'bar-3', titulo: 'Opção 3', autor: null, provisorio: true },
+      ],
+    },
+    {
+      id: 'treta', nome: 'Treta do Ano', icone: 'treta', tipo: 'opcoes',
+      texto: '',
+      opcoes: [
+        { id: 'treta-1', titulo: 'Opção 1', autor: null, provisorio: true },
+        { id: 'treta-2', titulo: 'Opção 2', autor: null, provisorio: true },
+        { id: 'treta-3', titulo: 'Opção 3', autor: null, provisorio: true },
+      ],
+    },
+    {
+      id: 'machista', nome: 'Machista do Ano', icone: 'machista', tipo: 'opcoes',
+      texto: '',
+      opcoes: [
+        { id: 'machista-1', titulo: 'Opção 1', autor: null, provisorio: true },
+        { id: 'machista-2', titulo: 'Opção 2', autor: null, provisorio: true },
+        { id: 'machista-3', titulo: 'Opção 3', autor: null, provisorio: true },
+      ],
+    },
+    {
+      id: 'figurinha', nome: 'Figurinha do Ano', icone: 'figurinha', tipo: 'opcoes',
+      texto: '',
+      opcoes: [
+        { id: 'figurinha-1', titulo: 'Opção 1', autor: null, provisorio: true },
+        { id: 'figurinha-2', titulo: 'Opção 2', autor: null, provisorio: true },
+        { id: 'figurinha-3', titulo: 'Opção 3', autor: null, provisorio: true },
+      ],
+    },
+    {
+      id: 'gado', nome: 'Gado do Ano', icone: 'gado', tipo: 'opcoes',
+      texto: '',
+      opcoes: [
+        { id: 'gado-1', titulo: 'Opção 1', autor: null, provisorio: true },
+        { id: 'gado-2', titulo: 'Opção 2', autor: null, provisorio: true },
+        { id: 'gado-3', titulo: 'Opção 3', autor: null, provisorio: true },
+      ],
+    },
+    {
+      id: 'absurdo', nome: 'Absurdo Top 10', icone: 'absurdo', tipo: 'opcoes',
+      texto: '',
+      opcoes: [
+        { id: 'absurdo-1', titulo: 'Opção 1', autor: null, provisorio: true },
+        { id: 'absurdo-2', titulo: 'Opção 2', autor: null, provisorio: true },
+        { id: 'absurdo-3', titulo: 'Opção 3', autor: null, provisorio: true },
+      ],
+    },
+    {
+      id: 'cresceu', nome: 'Cresceu do Ano', icone: 'cresceu', tipo: 'opcoes',
+      texto: '',
+      opcoes: [
+        { id: 'cresceu-1', titulo: 'Opção 1', autor: null, provisorio: true },
+        { id: 'cresceu-2', titulo: 'Opção 2', autor: null, provisorio: true },
+        { id: 'cresceu-3', titulo: 'Opção 3', autor: null, provisorio: true },
+      ],
+    },
+    {
+      id: 'sociedade', nome: 'Sociedade do Ano', icone: 'sociedade', tipo: 'opcoes',
+      texto: '',
+      opcoes: [
+        { id: 'sociedade-1', titulo: 'Opção 1', autor: null, provisorio: true },
+        { id: 'sociedade-2', titulo: 'Opção 2', autor: null, provisorio: true },
+        { id: 'sociedade-3', titulo: 'Opção 3', autor: null, provisorio: true },
+      ],
+    },
+    {
+      id: 'friendzone', nome: 'Friendzone do Ano', icone: 'friendzone', tipo: 'opcoes',
+      texto: '',
+      opcoes: [
+        { id: 'friendzone-1', titulo: 'Opção 1', autor: null, provisorio: true },
+        { id: 'friendzone-2', titulo: 'Opção 2', autor: null, provisorio: true },
+        { id: 'friendzone-3', titulo: 'Opção 3', autor: null, provisorio: true },
+      ],
+    },
+    {
+      id: 'sigla', nome: 'Sigla do Ano', icone: 'sigla', tipo: 'opcoes',
+      texto: '',
+      opcoes: [
+        { id: 'sigla-1', titulo: 'Opção 1', autor: null, provisorio: true },
+        { id: 'sigla-2', titulo: 'Opção 2', autor: null, provisorio: true },
+        { id: 'sigla-3', titulo: 'Opção 3', autor: null, provisorio: true },
+      ],
+    },
+    {
+      id: 'festa', nome: 'Festa do Ano', icone: 'festa', tipo: 'opcoes',
+      texto: '',
+      opcoes: [
+        { id: 'festa-1', titulo: 'Opção 1', autor: null, provisorio: true },
+        { id: 'festa-2', titulo: 'Opção 2', autor: null, provisorio: true },
+        { id: 'festa-3', titulo: 'Opção 3', autor: null, provisorio: true },
+      ],
+    },
+    {
+      id: 'bordao', nome: 'Bordão do Ano', icone: 'bordao', tipo: 'opcoes',
+      texto: '',
+      opcoes: [
+        { id: 'bordao-1', titulo: 'Opção 1', autor: null, provisorio: true },
+        { id: 'bordao-2', titulo: 'Opção 2', autor: null, provisorio: true },
+        { id: 'bordao-3', titulo: 'Opção 3', autor: null, provisorio: true },
+      ],
     },
     {
       id: 'carreteiro', nome: 'Carreteiro do Ano', icone: 'carreteiro', tipo: 'membros',

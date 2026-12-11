@@ -10,7 +10,7 @@
   const TOTAL = CATS.length;
   const ano = D.evento.ano;
   const ABERTA = C.votacaoAberta !== false;
-  const ROTULO_VOTAR = ABERTA ? 'Ir para a votação' : 'Ver as categorias';
+  const ROTULO_VOTAR = ABERTA ? 'Ir para a votação' : 'Votação ao vivo';
 
   const estado = { etapa: null, idx: 0, respostas: {}, membro: null, enviado: null, linkEnviadoPara: null, carregandoVoto: false };
 
@@ -32,7 +32,7 @@
     let { etapa, n } = rota();
     if (!document.getElementById('etapa-' + etapa)) etapa = 'abertura';
     // regras de acesso
-    if (!ABERTA && ['entrar', 'votar', 'revisao', 'fim'].includes(etapa)) etapa = 'embreve';
+    if (!ABERTA && ['entrar', 'votar', 'revisao', 'fim', 'embreve'].includes(etapa)) etapa = 'aovivo';
     if (etapa === 'votar' || etapa === 'revisao') {
       if (!B.usuario || !estado.membro) etapa = 'entrar';
       else if (estado.enviado) etapa = 'fim';
@@ -50,10 +50,10 @@
     window.UI.Audio.parar();
     $$('#app > section').forEach((s) => s.classList.toggle('ativa', s.id === 'etapa-' + etapa));
     $('#topo').classList.toggle('oculto', etapa === 'abertura');
-    $$('.topo__nav button').forEach((b) => b.setAttribute('aria-current', String(b.dataset.ir === etapa || (b.dataset.ir === 'votar' && ['entrar', 'revisao', 'fim', 'embreve'].includes(etapa)))));
+    $$('.topo__nav button').forEach((b) => b.setAttribute('aria-current', String(b.dataset.ir === etapa || (b.dataset.ir === 'votar' && ['entrar', 'revisao', 'fim', 'embreve', 'aovivo'].includes(etapa)))));
     const anterior = estado.etapa; estado.etapa = etapa;
     document.body.dataset.etapa = etapa;
-    const R = { abertura: rAbertura, cla: rCla, membros: rMembros, premios: rPremios, entrar: rEntrar, votar: rVotar, revisao: rRevisao, fim: rFim, embreve: rEmBreve }[etapa];
+    const R = { abertura: rAbertura, cla: rCla, membros: rMembros, premios: rPremios, entrar: rEntrar, votar: rVotar, revisao: rRevisao, fim: rFim, embreve: rEmBreve, aovivo: () => window.JuradoAoVivo.render() }[etapa];
     R(n, { mesmaEtapa, anterior });
     const sec = document.getElementById('etapa-' + etapa);
     if (!mesmaEtapa && sec) sec.scrollTop = 0;
@@ -75,7 +75,7 @@
         <p class="abertura__linha">A cerimônia oficial de premiação do clã ${esc(D.evento.cla)}.</p>
         <div class="abertura__acoes">
           <button class="btn btn--ouro btn--grande" data-ir="cla">Começar a cerimônia</button>
-          <button class="btn btn--linha" data-ir="votar">${ABERTA ? 'Ir direto para a votação' : 'Ver as categorias'}</button>
+          <button class="btn btn--linha" data-ir="votar">${ABERTA ? 'Ir direto para a votação' : 'Votação ao vivo'}</button>
         </div>
       </div>
       <div class="inicio" id="inicio">
@@ -120,9 +120,9 @@
         <article class="edital">
           <span class="edital__lacre">${Trofeu.lacre()}</span>
           ${adesivo('Edital de convocação', 'titulo-edital', 'h2')}
-          <p>O Clã <strong>${esc(D.evento.cla)}</strong> convoca seus <strong>${D.membros.length} membros</strong> para eleger os melhores de ${ano}.</p>
-          <p>São <strong>${TOTAL} categorias</strong>. Cada membro vota uma única vez, escolhendo uma opção por categoria.</p>
-          <p>Os votos ficam lacrados até a cerimônia de premiação, quando os vencedores são revelados ao vivo. Quem levar mais troféus recebe o título de <strong>${esc(D.premioSupremo.nome)}</strong>.</p>
+          <p>O Clã <strong>${esc(D.evento.cla)}</strong> convoca seus <strong>${window.UI.ativos().length} membros</strong> para eleger os melhores de ${ano}.</p>
+          <p>São <strong>${TOTAL} categorias</strong>, votadas ao vivo na call do clã, uma de cada vez. O vencedor de cada categoria é revelado na hora.</p>
+          <p>No fim da noite, quem levar mais troféus recebe o título de <strong>${esc(D.premioSupremo.nome)}</strong>.</p>
           ${ouvir}
           <div class="edital__assinatura"><img src="assets/img/logo-256.png" alt=""><div><b>Comissão organizadora</b>Melhores do Ano ${ano}</div></div>
         </article>
@@ -138,7 +138,7 @@
       const x = naFrente ? 12 + (76 * j) / Math.max(1, qtd - 1) : 20 + (60 * j) / Math.max(1, qtd - 1);
       const k = m.escalaGrupo || 1;
       const estilo = naFrente ? `left:${x}%;bottom:-3%;height:${64 * k}%;z-index:2` : `left:${x}%;bottom:24%;height:${54 * k}%;z-index:1;filter:brightness(.82)`;
-      return `<img src="${esc(m.recorte || m.foto)}" alt="" style="${estilo}">`;
+      return `<img src="${esc(m.recorte || m.foto)}" alt="" class="${m.foraDaVotacao ? 'pb' : ''}" style="${estilo}">`;
     }).join('');
   }
 
@@ -156,7 +156,7 @@
         <div class="selecao__info" id="sel-info" aria-live="polite"></div>
       </div>
       <div class="elenco" id="elenco" role="tablist" aria-label="Membros do clã">
-        ${D.membros.map((m, i) => `<button role="tab" data-i="${i}" aria-label="${esc(m.nick)}"><img src="${esc(m.recorte || m.foto)}" alt="" loading="lazy"><span>${esc(m.nick)}</span></button>`).join('')}
+        ${D.membros.map((m, i) => `<button role="tab" data-i="${i}" aria-label="${esc(m.nick)}"><img src="${esc(m.recorte || m.foto)}" alt="" loading="lazy" class="${m.foraDaVotacao ? 'pb' : ''}"><span>${esc(m.nick)}</span></button>`).join('')}
       </div>
       <div class="etapa__rodape"><button class="btn btn--ouro" data-ir="premios">Ver os troféus ${ic('seta-dir')}</button></div>
     </div>`;
@@ -173,7 +173,7 @@
     membroAtual = (i + n) % n; const m = D.membros[membroAtual];
     if (!inicial) Som.tocar('clique');
     $('#sel-fundo').textContent = m.nick;
-    const foto = $('#sel-foto'); foto.src = m.recorte || m.foto; foto.alt = `${m.nick}, ${m.nome}`;
+    const foto = $('#sel-foto'); foto.src = m.recorte || m.foto; foto.alt = `${m.nick}, ${m.nome}`; foto.classList.toggle('pb', !!m.foraDaVotacao);
     foto.style.setProperty('--dir', dir); foto.classList.remove('troca'); void foto.offsetWidth; foto.classList.add('troca');
     const info = $('#sel-info');
     info.innerHTML = `
@@ -486,14 +486,14 @@
         <div class="embreve__topo">
           <div class="embreve__trofeu trofeu-palco trofeu-palco--flutua">${Trofeu.supremo(D.premioSupremo.nome)}</div>
           <div>
-            ${adesivo('A votação abre em breve', 'titulo-etapa', 'h1')}
-            <p class="embreve__texto">Os troféus já estão na estante. Quando a votação abrir, cada membro entra com o e-mail e lacra seus votos em ${TOTAL} categorias. No fim da noite, quem levar mais troféus vira o <strong>${esc(D.premioSupremo.nome)} ${ano}</strong>.</p>
+            ${adesivo('A votação é ao vivo', 'titulo-etapa', 'h1')}
+            <p class="embreve__texto">As ${TOTAL} categorias são votadas na call do clã, uma de cada vez, e o vencedor de cada uma sai na hora. No fim, quem levar mais troféus vira o <strong>${esc(D.premioSupremo.nome)} ${ano}</strong>.</p>
             ${temData ? `<div class="contagem" id="contagem" aria-live="off">${['dias', 'horas', 'min', 'seg'].map((u) => `<span><b data-u="${u}">00</b><small>${u}</small></span>`).join('')}</div>
-              <p class="rotulo">Abertura: ${esc(dataBR(C.aberturaVotacao))}</p>` : `<p class="embreve__data">Data de abertura: em breve. Fique de olho no grupo.</p>`}
+              <p class="rotulo">Cerimônia: ${esc(dataBR(C.aberturaVotacao))}</p>` : `<p class="embreve__data">Data da cerimônia: em breve. Fique de olho no grupo.</p>`}
           </div>
         </div>
         <h2 class="embreve__sub">As categorias de ${ano}</h2>
-        <div class="revisao embreve__lista">${CATS.map((c) => `<div class="revisao__item"><span class="revisao__emblema">${Trofeu.emblema(c)}</span><span class="revisao__texto"><b>${esc(c.nome)}</b><small>${esc(c.texto || '')}</small></span></div>`).join('')}</div>
+        <div class="revisao embreve__lista">${CATS.map((c) => `<div class="revisao__item"><span class="revisao__emblema">${Trofeu.emblema(c)}</span><span class="revisao__texto"><b>${esc(c.nome)}</b>${c.texto ? `<small>${esc(c.texto)}</small>` : ''}</span></div>`).join('')}</div>
       </div>
       <div class="etapa__rodape">
         <button class="btn btn--linha" data-ir="membros">Conhecer os membros</button>
@@ -524,7 +524,7 @@
     e.preventDefault(); Som.tocar('clique');
     const alvo = a.dataset.ir;
     if (alvo === 'votar') {
-      if (!ABERTA) return ir('embreve');
+      if (!ABERTA) return ir('aovivo');
       if (estado.enviado) return ir('fim');
       if (!B.usuario || !estado.membro) return ir('entrar');
       const prox = CATS.findIndex((c) => !estado.respostas[c.id]);

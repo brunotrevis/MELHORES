@@ -8,6 +8,7 @@
   const esc = (s) => String(s == null ? '' : s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
   const ic = (nome, extra = '') => `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" ${extra}>${(window.ICONES || {})[nome] || ''}</svg>`;
   const membro = (id) => D.membros.find((m) => m.id === id);
+  const ativos = () => D.membros.filter((m) => !m.foraDaVotacao);
   const categoria = (id) => D.categorias.find((c) => c.id === id);
   const adesivo = (texto, classe = '', tag = 'span') => `<${tag} class="adesivo ${classe}" data-texto="${esc(texto)}">${esc(texto)}</${tag}>`;
 
@@ -22,7 +23,7 @@
 
   function indicados(cat, eu) {
     if (cat.tipo === 'opcoes') return cat.opcoes || [];
-    let lista = cat.indicados ? cat.indicados.map(membro).filter(Boolean) : D.membros.slice();
+    let lista = (cat.indicados ? cat.indicados.map(membro).filter(Boolean) : D.membros.slice()).filter((m) => !m.foraDaVotacao);
     if (eu && window.CONFIG && window.CONFIG.votoEmSiMesmo === false) lista = lista.filter((m) => m.id !== eu);
     return lista;
   }
@@ -31,7 +32,7 @@
   function cartaoMembro(m, o = {}) {
     const img = m.recorte || m.foto;
     const plena = !m.recorte;
-    return `<button type="button" class="cartao ${o.classe || ''}" data-id="${esc(m.id)}" aria-pressed="${o.selecionado ? 'true' : 'false'}" style="container-type:inline-size" aria-label="${esc(m.nick)}, ${esc(m.nome)}">
+    return `<button type="button" class="cartao ${o.classe || ''} ${m.foraDaVotacao ? 'pb' : ''}" data-id="${esc(m.id)}" aria-pressed="${o.selecionado ? 'true' : 'false'}" style="container-type:inline-size" aria-label="${esc(m.nick)}, ${esc(m.nome)}">
       <span class="cartao__dentro">
         <span class="cartao__nick-fundo" aria-hidden="true">${esc(m.nick)}</span>
         <img class="cartao__foto ${plena ? 'cartao__foto--plena' : ''}" src="${esc(img)}" alt="" loading="lazy" draggable="false">
@@ -187,5 +188,5 @@
     return comHora ? `${dia}, às ${d.toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' })}` : dia;
   }
 
-  window.UI = { $, $$, esc, ic, membro, categoria, adesivo, cartaoMembro, cartaoOpcao, player, Audio: Audio_, abrirVideo, arrastavel, gradeCubos, revelarCubos, indicados, nomeEscolha, dataBR, tamanhoNick };
+  window.UI = { $, $$, esc, ic, membro, ativos, categoria, adesivo, cartaoMembro, cartaoOpcao, player, Audio: Audio_, abrirVideo, arrastavel, gradeCubos, revelarCubos, indicados, nomeEscolha, dataBR, tamanhoNick };
 })();

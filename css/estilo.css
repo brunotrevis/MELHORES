@@ -685,10 +685,10 @@ body.escuro .palco__feixes { opacity: .25; transition: opacity .8s; }
 .revelacao__cat { font-size: clamp(26px, 3.4vw, 40px); }
 .revelacao__palco { display: flex; align-items: flex-end; justify-content: center; gap: clamp(10px, 3vw, 40px); margin: 26px 0 10px; }
 .revelacao__cartoes { display: flex; gap: 14px; }
-.revelacao__cartoes .cartao { width: clamp(190px, 21vw, 270px); cursor: default; }
+.revelacao__cartoes .cartao { width: clamp(170px, 18vw, 250px); cursor: default; }
 .revelacao__cartoes .opcao { width: clamp(260px, 30vw, 360px); cursor: default; text-align: left; }
 .revelacao__palco.duplo .revelacao__cartoes .cartao { width: clamp(150px, 19vw, 230px); }
-.revelacao__trofeu { width: clamp(130px, 16vw, 210px); }
+.revelacao__trofeu { width: clamp(120px, 14vw, 190px); }
 .revelacao__nome { margin: 18px 0 0; font-size: clamp(44px, 7vw, 92px); }
 .revelacao__sub { margin: 10px 0 0; font-size: var(--fs-3); color: var(--gelo); }
 .revelacao__acoes { position: sticky; bottom: -30px; z-index: 3; display: flex; gap: 10px; justify-content: center; flex-wrap: wrap; margin-top: 22px; padding: 16px 0 30px; width: 100%;
@@ -746,3 +746,135 @@ body.escuro .palco__feixes { opacity: .25; transition: opacity .8s; }
   .revelacao__trofeu { width: 120px; }
   .votos-barras__linha { grid-template-columns: 96px 1fr 58px; gap: 8px; font-size: 13px; }
 }
+
+/* ==========================================================================
+   VOTAÇÃO AO VIVO NO PC
+   ========================================================================== */
+.painel__sub { margin: 0 0 12px; font-size: var(--fs-3); font-weight: 800; font-stretch: 75%; text-transform: uppercase; letter-spacing: .03em; }
+.painel__dica { font-size: 14px; color: var(--texto-2); max-width: 56ch; }
+kbd { display: inline-block; min-width: 22px; padding: 1px 6px; font: 700 12px/18px Saira, sans-serif; text-align: center; color: #fff; background: rgba(169, 204, 242, .14); border-radius: 4px; box-shadow: inset 0 -2px 0 rgba(0, 0, 0, .35); }
+
+#c-categoria .etapa__miolo { max-width: 1280px; }
+#c-categoria .c-cabeca { grid-template-columns: 110px 1fr; gap: 18px; margin: 0 0 12px; }
+#c-categoria .c-cabeca__trofeu { max-width: 110px; }
+#c-categoria .c-cabeca__nome { font-size: clamp(34px, 4.2vw, 58px); }
+#c-categoria .categoria__texto { margin-top: 8px; }
+#c-categoria .c-indicados { max-width: 860px; gap: 10px; }
+.c-indicados.votando > * { cursor: pointer; }
+.c-indicados.votando .cartao:hover, .c-indicados.votando .tile:hover { transform: translateY(-4px); filter: brightness(1.12); }
+.c-indicados .cartao__tag { top: 8px; left: 8px; min-width: 26px; padding: 2px 6px; text-align: center; font-size: 14px; font-weight: 800; color: #fff; background: rgba(5, 10, 23, .82); box-shadow: inset 0 0 0 1px rgba(169, 204, 242, .4); border-radius: 4px; }
+.c-indicados.revelado .cartao__tag, .c-indicados.revelado .tecla { display: none; }
+
+/* opções em lista (frases, apelidos, lugares...) */
+.c-indicados--tiles { display: grid; grid-template-columns: repeat(auto-fill, minmax(250px, 1fr)); max-width: 1180px !important; }
+.tile { position: relative; display: flex; flex-direction: column; justify-content: center; gap: 8px; min-height: 76px; padding: 12px 14px 12px 50px; border: 0; text-align: left; color: inherit;
+  background: linear-gradient(160deg, rgba(22, 74, 168, .75), rgba(10, 29, 74, .9)); box-shadow: inset 0 0 0 1.5px rgba(79, 176, 255, .45);
+  clip-path: polygon(0 0, calc(100% - 12px) 0, 100% 12px, 100% 100%, 12px 100%, 0 calc(100% - 12px)); transition: transform .2s var(--ease), filter .2s; }
+.tile .tecla { position: absolute; left: 12px; top: 50%; transform: translateY(-50%); width: 28px; height: 28px; display: grid; place-items: center; font-weight: 800; font-size: 15px;
+  background: rgba(5, 10, 23, .8); box-shadow: inset 0 0 0 1px rgba(169, 204, 242, .4); border-radius: 4px; }
+.tile__titulo { font-size: 19px; font-weight: 800; font-stretch: 72%; line-height: 1.08; text-transform: uppercase; }
+.tile__autores { display: flex; gap: 4px; }
+.tile__autores img { width: 26px; height: 26px; border-radius: 50%; object-fit: cover; object-position: top; background: var(--marinho); box-shadow: 0 0 0 2px var(--eletrico); }
+.tile .player { margin: 0; }
+.tile .player__botao { width: 38px; height: 38px; }
+.tile .player__botao svg { width: 18px; height: 18px; }
+.tile .player__onda { height: 30px; }
+.tile .player__tempo { display: none; }
+.tile__video { width: 38px; height: 38px; border-radius: 50%; display: grid; place-items: center; background: var(--grad-ouro); color: #2a1a03; }
+.tile__video svg { width: 18px; height: 18px; }
+.c-indicados--tiles .tile.foco { background: var(--grad-ouro); color: #2a1a03; }
+.c-indicados--tiles .tile.vencedor { background: var(--grad-ouro); color: #2a1a03; box-shadow: 0 0 26px rgba(242, 193, 78, .6); }
+.c-indicados--tiles .tile.vencedor .tile__titulo { text-shadow: 0 1px 0 rgba(255, 255, 255, .4); }
+
+/* faixa dos jurados */
+.jurados { max-width: 1180px; margin: 16px auto 0; display: flex; flex-direction: column; align-items: center; gap: 8px; transition: opacity .3s; }
+.jurados.some { opacity: 0; pointer-events: none; }
+.jurados__status { font-size: 17px; color: var(--texto-2); font-weight: 600; font-stretch: 90%; }
+.jurados__status b { color: #fff; font-weight: 800; font-stretch: 75%; text-transform: uppercase; letter-spacing: .03em; font-size: 20px; }
+.jurados__status b.todos { color: var(--verde); }
+.jurados__lista { display: flex; flex-wrap: wrap; justify-content: center; gap: 6px; }
+.jurado { position: relative; display: flex; flex-direction: column; align-items: center; gap: 4px; width: 78px; padding: 6px 2px 4px; border: 0; background: none; color: var(--texto-2); cursor: pointer; transition: transform .2s var(--ease); }
+.jurado img { width: 52px; height: 52px; border-radius: 50%; object-fit: cover; object-position: top; background: var(--marinho); box-shadow: 0 0 0 2px rgba(169, 204, 242, .25); filter: grayscale(.7) brightness(.7); transition: filter .2s, box-shadow .2s; }
+.jurado span { font-size: 12px; font-weight: 700; font-stretch: 72%; text-transform: uppercase; white-space: nowrap; max-width: 100%; overflow: hidden; text-overflow: ellipsis; }
+.jurado i { position: absolute; top: 2px; right: 10px; width: 22px; height: 22px; border-radius: 50%; display: grid; place-items: center; background: var(--verde); color: #04210f; transform: scale(0); transition: transform .25s var(--ease-salto); }
+.jurado i svg { width: 14px; height: 14px; stroke-width: 3.2; }
+.jurado.votou img { filter: none; box-shadow: 0 0 0 2px var(--verde); }
+.jurado.votou { color: #fff; }
+.jurado.votou i { transform: scale(1); }
+.jurado.vez { color: #fff; transform: translateY(-4px); }
+.jurado.vez img { filter: none; box-shadow: 0 0 0 3px var(--ouro), 0 0 18px rgba(242, 193, 78, .7); animation: vez 1.4s ease-in-out infinite; }
+@keyframes vez { 50% { box-shadow: 0 0 0 3px var(--ouro), 0 0 30px rgba(242, 193, 78, .95); } }
+.jurado.pulou img { animation: pulo .45s var(--ease-salto); }
+@keyframes pulo { 40% { transform: scale(1.18); } }
+.jurados.fechado .jurado { cursor: default; }
+#revelar.pronto { animation: pronto 1.3s ease-in-out infinite; }
+@keyframes pronto { 50% { filter: brightness(1.25) drop-shadow(0 0 18px rgba(242, 193, 78, .8)); } }
+#c-categoria .c-acoes { margin-top: 14px; }
+@media (max-height: 820px) {
+  #c-categoria .c-indicados { max-width: 720px; }
+  .jurado img { width: 44px; height: 44px; }
+}
+
+/* sala ao vivo: painel do anfitrião */
+.sala { display: flex; align-items: center; gap: 10px; margin: 18px 0 10px; font-weight: 600; color: #d3e2f7; }
+.sala__link { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; margin-bottom: 8px; }
+.sala__link code { padding: 8px 12px; font: 600 14px/1.3 Saira, sans-serif; color: var(--gelo); background: rgba(5, 10, 23, .7); box-shadow: inset 0 0 0 1px rgba(169, 204, 242, .25); word-break: break-all; }
+.jv__ponto { flex: none; width: 10px; height: 10px; border-radius: 50%; background: var(--brasa); box-shadow: 0 0 0 3px rgba(255, 122, 26, .2); animation: respira 1.6s ease-in-out infinite; }
+.jv__ponto.ok { background: var(--verde); box-shadow: 0 0 0 3px rgba(43, 212, 107, .2); animation: none; }
+.painel__membros .cartao__tag { font-size: 11px; color: var(--texto-2); }
+.painel__membros .cartao__tag.na-sala { color: #04210f; background: var(--verde); }
+.na-sala-txt { color: var(--verde); }
+.jurado::after { content: ''; position: absolute; top: 8px; left: 14px; width: 10px; height: 10px; border-radius: 50%; background: rgba(169, 204, 242, .25); box-shadow: 0 0 0 2px var(--abismo); }
+.jurado.online::after { background: var(--verde); }
+.jurado.ausente { opacity: .35; }
+.jurados.preparando .jurado.votou i { transform: scale(1); }
+.manual { display: grid; grid-template-columns: repeat(auto-fill, minmax(180px, 1fr)); gap: 8px; }
+.manual .btn { width: 100%; justify-content: flex-start; text-transform: none; font-size: 15px; letter-spacing: 0; }
+.c-indicados.preparando > * { opacity: .85; }
+
+/* tela de quem vota */
+.jv { position: relative; }
+.jv--centro { text-align: center; display: flex; flex-direction: column; align-items: center; }
+.jv--centro .embreve__texto { margin-left: auto; margin-right: auto; }
+.jv__quem { max-width: 820px; width: 100%; margin: 8px auto 0; }
+.jv__quem .cartao__nick { font-size: clamp(13px, 1.6vw, 18px); }
+.jv__status { display: flex; align-items: center; gap: 10px; color: var(--gelo); font-weight: 600; }
+.jv__eu { display: flex; align-items: center; justify-content: inherit; gap: 10px; margin: 14px 0 0; color: var(--texto-2); }
+.jv--centro .jv__eu { justify-content: center; }
+.jv__eu img { width: 34px; height: 34px; border-radius: 50%; object-fit: cover; object-position: top; background: var(--marinho); box-shadow: 0 0 0 2px var(--eletrico); }
+.jv__eu b { color: #fff; font-stretch: 80%; text-transform: uppercase; }
+.jv__progresso { margin: 6px 0 0; font-size: 14px; color: var(--texto-3); font-weight: 600; }
+.jv__aviso { text-align: center; color: var(--gelo); font-weight: 600; margin: 4px 0 16px; }
+.jv__suspense { font-size: var(--fs-3); color: var(--ouro); font-weight: 700; font-stretch: 85%; animation: respira 1.6s ease-in-out infinite; }
+.jv .c-cabeca { grid-template-columns: 120px 1fr; }
+.jv .c-cabeca__trofeu { max-width: 120px; }
+.jv .c-cabeca__nome { font-size: clamp(34px, 4.6vw, 60px); }
+.jv .c-indicados { max-width: 980px; }
+.jv .c-indicados.votando > * { cursor: pointer; }
+.jv .c-indicados.votando .cartao:hover, .jv .c-indicados.votando .tile:hover { transform: translateY(-4px); filter: brightness(1.12); }
+.jv .c-indicados.bloqueado { filter: saturate(.7) brightness(.85); }
+.tile--jv { padding-left: 16px; }
+.tile--jv .cartao__selo { top: 50%; right: 12px; transform: translateY(-50%) scale(0); width: 30px; height: 30px; }
+.tile--jv[aria-pressed='true'] { background: var(--grad-ouro); color: #2a1a03; box-shadow: 0 0 24px rgba(242, 193, 78, .5); }
+.tile--jv[aria-pressed='true'] .cartao__selo { transform: translateY(-50%) scale(1); }
+.tile--jv[aria-pressed='true'] .tile__titulo { padding-right: 36px; }
+.jv__barra { margin: 18px auto 0; max-width: 980px; position: sticky; bottom: 0; }
+.jv__contagem { color: var(--texto-3); font-size: 14px; white-space: nowrap; }
+.jv__vencedores { display: flex; align-items: flex-end; justify-content: center; gap: clamp(10px, 3vw, 36px); margin: 22px 0 8px; flex-wrap: wrap; }
+.jv__vencedores .cartao { width: clamp(180px, 20vw, 250px); cursor: default; }
+.jv__vencedores .opcao { width: clamp(240px, 28vw, 330px); cursor: default; }
+.jv__trofeu { width: clamp(120px, 14vw, 190px); }
+.jv__cat { font-size: clamp(28px, 3.4vw, 44px); }
+@media (max-width: 820px) {
+  .jv .c-cabeca { grid-template-columns: 80px 1fr; }
+  .jv .c-indicados { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+  .jv__quem { grid-template-columns: repeat(5, 1fr); }
+}
+
+.jv .coroado { margin-top: 40px; }
+@media (max-height: 920px) { .revelacao__palco { margin-top: 14px; } .revelacao__nome { font-size: clamp(40px, 6vw, 76px); } .votos-barras { margin-top: 14px; } }
+
+/* ex-membro: aparece em preto e branco, fora da votação */
+img.pb, .cartao.pb .cartao__foto { filter: grayscale(1) contrast(1.05); }
+.selecao__foto.pb { filter: grayscale(1) contrast(1.05) drop-shadow(0 20px 40px rgba(0, 0, 0, .6)); }
+.fila-cla img.pb { filter: grayscale(1) brightness(.85) drop-shadow(0 10px 18px rgba(0, 0, 0, .55)); }
