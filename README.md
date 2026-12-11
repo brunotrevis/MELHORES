@@ -3,7 +3,7 @@
 Site da cerimônia e da votação ao vivo do clã. Roda direto no GitHub Pages, sem cadastro, sem banco de dados e sem servidor próprio.
 
 - **index.html**: o site do clã. Abertura, o clã, os membros, os troféus e a aba **Votação**. No celular, a aba Votação mostra só as categorias; a votação é pelo computador.
-- **cerimonia.html**: a tela de quem conduz (o anfitrião). Fica aberta no seu PC, com a tela compartilhada na call. Não divulgue este link.
+- **cerimonia.html**: a tela de quem conduz (o anfitrião). Fica aberta no seu PC, com a tela compartilhada na call. Não divulgue este link!
 
 ## Como funciona a noite
 
